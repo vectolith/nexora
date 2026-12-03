@@ -1,0 +1,2 @@
+# Virtual machine lifecycle
+VM detail should expose name, immutable ID, region, image, size, network addresses, attached storage, creation time and current state when available. Actions: start, stop, reboot, resize and delete. Confirm destructive actions, disable invalid transitions, surface asynchronous operation state and retain an activity trail. Do not fabricate progress or availability.
