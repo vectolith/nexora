@@ -1,0 +1,2 @@
+# NEXORA accessibility contrast policy
+Target WCAG 2.2 AA: 4.5:1 for normal text, 3:1 for large text and meaningful graphical controls. Use white or silver on deep black/obsidian; use deep black on lavender or white. Violet `#7B3BFF` is a control/accent colour and should not be assumed suitable for small text on dark surfaces. Never communicate state using colour alone; pair status hues with labels/icons. Validate final component combinations after implementation, including hover, focus, disabled and error states.
