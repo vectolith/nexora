@@ -1,0 +1,2 @@
+# Merchandise production specification
+T-shirt: left-chest emblem at 70–85 mm wide; back wordmark optional. Hoodie: embroidered emblem at 65–75 mm. Sticker: emblem-only die-cut with 3 mm bleed and a minimum 2 mm safe inset. Use the approved vector master, not low-resolution PNG. Request embroidery simplification only as a separately approved production derivative; do not alter the master. Obtain vendor proofs and colour samples before production.
