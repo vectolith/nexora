@@ -1,0 +1,2 @@
+# Product state patterns
+Use explicit states: idle, loading, pending, running, succeeded, failed, cancelled and unavailable. Pair colour with text and an icon. Preserve user input after recoverable errors. Long-running provisioning exposes progress only when supported by real backend events; otherwise use an honest indeterminate state. Destructive operations require confirmation and an auditable result.
