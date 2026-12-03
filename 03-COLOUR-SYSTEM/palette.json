@@ -1,0 +1,24 @@
+{
+  "brand": {
+    "obsidian": "#211F20",
+    "deep_black": "#0B0B12",
+    "violet": "#7B3BFF",
+    "lavender": "#B67CFF",
+    "silver": "#E6E6F2",
+    "white": "#FFFFFF"
+  },
+  "extended": {
+    "surface": "#171421",
+    "surface_raised": "#211C2D",
+    "border": "#383044",
+    "muted": "#A9A5B8",
+    "violet_deep": "#4A16C9",
+    "violet_mid": "#6330C7"
+  },
+  "status": {
+    "success": "#36C98F",
+    "warning": "#F4B860",
+    "danger": "#F16B78",
+    "info": "#65A9FF"
+  }
+}
