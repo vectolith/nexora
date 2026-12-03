@@ -1,0 +1,2 @@
+# API key management screen
+List keys with label, masked prefix, scopes, created date, last-used date, expiry and status. Creation flow: name → least-privilege scopes → optional expiry → confirmation → one-time secret display. Never store or redisplay plaintext secrets. Support copy, rotate and revoke; rotate should permit a bounded overlap window only if the backend supports it. Require confirmation for revocation, audit every lifecycle action, and show last-used metadata only when available.
