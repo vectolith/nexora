@@ -1,0 +1,4 @@
+# Logo technical specification
+The approved emblem is supplied as editable SVG polygons in `01-LOGO/nexora-emblem-master.svg`. Facets and silhouette are independently editable. The vector was manually reconstructed from the approved 1024×1024 JPEG reference, then rendered to PNG for inspection. It is a faithful geometric reconstruction, not an automated pixel-perfect trace; compare the source master before final trademark filing or fabrication.
+The color master retains the purple/lavender facet family. Monochrome white, black and single-violet variants preserve the same geometry. Lockups use editable live text; load Space Grotesk to preserve the intended appearance or convert text to outlines in a vector editor before vendor handoff.
+Clear space: minimum 10% of emblem displayed width on all sides. Digital minimum: 24 px; recommended 32 px+. Print minimum: 8 mm. Do not place the mark over high-frequency imagery.
