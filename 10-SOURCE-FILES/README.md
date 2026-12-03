@@ -1,0 +1,2 @@
+# Source handoff
+The editable emblem master is `01-LOGO/nexora-emblem-master.svg`; individual facets are SVG polygons. Lockups are SVG with editable text. Product and website prototypes are HTML/CSS/JS. Tokens are supplied in CSS and JSON. Validate the reconstructed emblem against the approved JPEG before trademark or fabrication use.
