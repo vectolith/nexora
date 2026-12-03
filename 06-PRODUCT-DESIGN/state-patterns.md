@@ -1,2 +1,2 @@
-# Product state patterns
-Use explicit states: idle, loading, pending, running, succeeded, failed, cancelled and unavailable. Pair colour with text and an icon. Preserve user input after recoverable errors. Long-running provisioning exposes progress only when supported by real backend events; otherwise use an honest indeterminate state. Destructive operations require confirmation and an auditable result.
+# Interface state patterns
+Loading: skeletons preserving final geometry, with aria-busy. Empty: explain why the collection is empty and offer one primary next action. Error: concise cause when known, request/correlation ID, retry when safe, preserve user input. Success: announce through aria-live and show resulting resource. Destructive: identify exact target and consequence; use confirmation. Long-running tasks: poll or subscribe, expose progress/state and allow safe cancellation where supported.
