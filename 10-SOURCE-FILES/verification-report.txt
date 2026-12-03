@@ -1,0 +1,11 @@
+NEXORA BRAND KIT v1.2.1 VERIFICATION
+Approved JPEG: preserved unchanged, 1024x1024.
+Editable vector: manually reconstructed facet mesh clipped to a contour traced from the approved master.
+Source/vector silhouette overlap (thresholded mask IoU): 0.95972.
+SVG XML: 14 files; all parsed successfully.
+JSON: 2 files; all parsed successfully.
+PNG: 35 files; all decoded successfully.
+HTML: 16 files; parser smoke checks passed.
+ICO: 3 file(s) present.
+ZIP: integrity test passed.
+Limitations: structural checks do not constitute browser/device testing, backend integration, WCAG certification, print-proof approval or legal/trademark review. SVG lockup wordmark remains live text.
