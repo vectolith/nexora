@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[test]'
+      - run: python -m compileall -q nexora packages/python-sdk/nexora_sdk
+      - run: pytest -q
+      - run: bash -n scripts/check-production-host.sh
+      - run: python -m pip wheel --no-deps --no-build-isolation packages/python-sdk --wheel-dir /tmp/nexora-wheels
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm install --no-package-lock
+        working-directory: packages/typescript-sdk
+      - run: npm test
+        working-directory: packages/typescript-sdk
