@@ -1,0 +1,16 @@
+[Unit]
+Description=Nexora Runtime Scheduler
+After=network.target
+[Service]
+User=nexora
+Group=nexora
+WorkingDirectory=/opt/nexora
+EnvironmentFile=/etc/nexora/nexora.env
+ExecStart=/opt/nexora/.venv/bin/python -m nexora.scheduler
+Restart=always
+RestartSec=1
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target
