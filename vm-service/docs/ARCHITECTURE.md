@@ -1,0 +1,26 @@
+# Architecture and verified implementation boundary
+
+The architecture separates the tenant-facing control plane from privileged KVM hosts. The FastAPI control plane owns identity, tenant-scoped metadata, API keys, idempotency and the runtime ledger. It enqueues durable host commands. The host agent claims commands with one-time tokens, runs the local Firecracker executor and acknowledges results. The independent host watchdog enforces runtime leases without relying on API or scheduler availability. Firecracker is the microVM VMM and the upstream jailer is the process isolation boundary. PostgreSQL is the production source of truth.
+
+## Implemented provider mechanics
+
+`FirecrackerProvider` is a real host-local executor, not a simulator. It checks Linux KVM and cgroup v2, requires root for privileged TAP/jailer setup, verifies kernel and rootfs SHA-256 hashes against a manifest, creates and physically preallocates a fixed-size 32 GiB ext4 guest disk image, creates a per-VM TAP device, starts Firecracker through jailer with cgroup-v2 memory/CPU/PID limits, configures boot source, root drive, machine resources and TAP, and waits for Firecracker's API to respond before returning. The VM is booted for verification and stopped before provisioning returns.
+
+This code has not been executed against an actual KVM host in this build environment. Each TAP is assigned a dedicated routed /30 and per-VM nftables rules provide source-validated outbound NAT while blocking cross-tenant and unsolicited inbound forwarding. The policy is unit-tested but live guest addressing, egress, and multi-tenant isolation remain unverified; there is no tenant SSH ingress path yet.
+
+## Major production blockers
+
+- Host authentication uses a unique per-host bearer secret stored as a hash in PostgreSQL, a separate enrollment token for first registration, and mutual TLS client certificates at the reverse proxy. The host agent fails closed without its production client certificate and private key. Certificate issuance, revocation and rotation are operator-managed and require external acceptance testing. Running the API as root is not an acceptable workaround.
+- The host-local runtime watchdog and monotonic lease accounting are implemented but have not been validated on real KVM under process crash, host reboot, or clock-failure conditions.
+- PostgreSQL tenant-row locks and a unique active-session index serialize lifecycle accounting. The host lease carries the remaining first-day allowance and resets to the full daily allowance at UTC midnight. These guarantees still need real-host concurrency and crash testing.
+- A 32 GiB guest block image is fully allocated on the host filesystem and host capacity is reserved transactionally. Each tenant TAP is routed on a deterministic, collision-checked /30 from 100.64.0.0/10, without a shared bridge. Per-VM nftables rules constrain source addresses, drop cross-tenant and unsolicited inbound forwarding, permit established return traffic, and NAT guest egress. This policy has unit tests but still requires live multi-tenant KVM and guest-network integration acceptance. The scheduler periodically samples ext4 superblock block counters on the host, applies 80/95/100% threshold events transactionally, and backs off after failed host measurements. This is host-measured filesystem metadata, not guest `statfs`; it has not been validated against a real running guest. Encrypted per-tenant volume keys and secure key destruction are not implemented.
+- Guest SSH key injection, guest userspace readiness signaling, a tenant-facing SSH transport, and live network integration tests are not complete.
+- Administrator endpoints provide tenant/host/command/audit inventory and tenant suspend/reactivate controls. Broader operational workflows, webhook delivery, unauthenticated registration/login throttling, comprehensive audit retention and production security tests remain incomplete.
+
+## Runtime model implemented; acceptance still pending
+
+Charge only intervals during which the host confirms the Firecracker guest is running. Split intervals at UTC midnight and charge each UTC date independently. Reserve remaining tenant-day budget transactionally before starting a guest. The host watchdog enforces a deadline using a monotonic clock and a durable UTC budget lease; the control plane scheduler is a reconciliation layer, not the sole enforcement mechanism. Restarting the API, scheduler or host agent does not reset the persisted lease. Real-host crash/reboot behavior remains unverified.
+
+## Storage model implemented; acceptance still pending
+
+The guest block device is exactly 32 GiB and preallocated on the host filesystem; host CPU, memory and disk capacity reservations are recorded in PostgreSQL. The host-side file-backed disk is reused across Firecracker stop/start. Actual guest read/write persistence and host-reboot recovery are not yet verified. Periodic host-measured ext4 usage sampling and durable 80/95/100% warning events are implemented, but require real-guest validation. Secure deletion requires encrypted per-tenant volume keys and verified key destruction; overwrite is not accepted as secure erasure on SSD or copy-on-write storage.
