@@ -1,4 +1,4 @@
-import hashlib, hmac, json, secrets, time
+import hashlib, hmac, json, secrets, time, logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -15,6 +15,7 @@ from .providers import get_provider
 from .runtime import remaining_seconds, open_session, close_session, utcnow
 from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 from fastapi.staticfiles import StaticFiles
+logger = logging.getLogger(__name__)
 requests_total=Counter("nexora_requests_total","API requests",["method","path"])
 provider=None
 
