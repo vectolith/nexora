@@ -1,0 +1,36 @@
+[Unit]
+Description=Nexora privileged Firecracker host agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/nexora
+EnvironmentFile=/etc/nexora/host-agent.env
+ExecStart=/opt/nexora/.venv/bin/python -m nexora.host_agent
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=false
+ReadWritePaths=/var/lib/nexora /srv/jailer /run
+DevicePolicy=closed
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/zero rw
+DeviceAllow=/dev/random r
+DeviceAllow=/dev/urandom r
+DeviceAllow=/dev/kvm rw
+DeviceAllow=/dev/net/tun rw
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_ADMIN CAP_SYS_CHROOT CAP_CHOWN CAP_SETUID CAP_SETGID CAP_SYS_RESOURCE CAP_MKNOD CAP_DAC_OVERRIDE
+Delegate=cpu memory pids
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
