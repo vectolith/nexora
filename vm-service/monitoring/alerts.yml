@@ -1,0 +1,9 @@
+groups:
+  - name: nexora
+    rules:
+      - alert: NexoraApiDown
+        expr: up{job="nexora-api"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Nexora API scrape target is down
