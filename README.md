@@ -1,17 +1,32 @@
-# NEXORA Brand Kit v1.2.1
+# NEXORA
 
-Complete identity handoff based on the latest user-approved geometric N reference.
+**NEXORA is a multi-tenant Virtual Machine-as-a-Service (VMaaS) platform built around Firecracker microVMs.**
 
-## Start here
-- `01-LOGO/source/nexora-approved-master.jpg`: unchanged uploaded master.
-- `01-LOGO/nexora-emblem-master.svg`: editable facet-based vector reconstruction.
-- `05-BRAND-GUIDELINES/`: identity rules, technical logo notes, accessibility and voice.
-- `09-DESIGN-TOKENS/`: CSS and JSON tokens.
-- `06-PRODUCT-DESIGN/`: responsive console prototype, component library and workflow specs.
-- `07-WEBSITE-DESIGN/`: homepage plus feature, infrastructure, pricing, docs, API and auth page starters.
+The repository contains the product source under [vm-service/](vm-service/), alongside the NEXORA brand identity and design assets.
 
-## Logo fidelity statement
-The approved JPEG is preserved unchanged. The SVG is a manually reconstructed facet-based vector using the original silhouette and triangulation as reference; it is not claimed to be a pixel-perfect automatic trace. Compare it against the master for final trademark, fabrication and legal use. SVG lockup wordmarks remain live text and require Space Grotesk to match.
+## Product
 
-## Scope and release notes
-Frontend files are prototypes and page starters, not a deployed cloud service. Dashboard data is illustrative. Authentication, VM provisioning, storage, networking, API-key lifecycle, billing, telemetry and account operations require backend implementation and security review. No prices, uptime, regions, certifications or performance claims are asserted. Print assets are RGB; vendor CMYK conversion and physical proof are required.
+NEXORA separates the tenant-facing control plane from privileged Linux KVM hosts.
+
+- FastAPI control plane for tenant identity, API keys, VM lifecycle, usage, events and administration.
+- Durable host-command queue with per-host authentication and one-time command claims.
+- Host agent for Firecracker execution on dedicated KVM machines.
+- Independent host watchdog for runtime lease enforcement.
+- Per-VM routed networking and nftables isolation.
+- PostgreSQL persistence, migrations, backups and operational monitoring.
+- Python and TypeScript SDKs.
+
+See [the VMaaS source README](vm-service/README.md) for development and deployment instructions.
+
+## Repository layout
+
+- `vm-service/` — product implementation, tests, SDKs, deployment, migrations and operations.
+- `01-LOGO/`, `03-COLOUR-SYSTEM/`, `04-TYPOGRAPHY/`, `05-BRAND-GUIDELINES/`, `06-PRODUCT-DESIGN/`, `07-WEBSITE-DESIGN/`, `08-BRAND-APPLICATIONS/`, `09-DESIGN-TOKENS/`, `10-SOURCE-FILES/` — NEXORA identity and design system.
+
+## Release status
+
+**Not production accepted.** The codebase includes the control plane and host-side implementation, but production acceptance requires a suitably provisioned Linux KVM host and reproducible evidence for guest boot, jailer isolation, live tenant networking, storage persistence, runtime enforcement under host failure, and recovery. Read [vm-service/docs/ACCEPTANCE.md](vm-service/docs/ACCEPTANCE.md) before treating this as a customer-hosting release.
+
+## License
+
+See [LICENSE](LICENSE).
