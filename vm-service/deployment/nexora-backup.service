@@ -1,0 +1,18 @@
+[Unit]
+Description=Nexora PostgreSQL control-plane backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nexora
+Group=nexora
+EnvironmentFile=/etc/nexora/nexora.env
+Environment=NEXORA_BACKUP_DIR=/var/backups/nexora/postgres
+Environment=NEXORA_BACKUP_RETENTION_DAYS=14
+ExecStart=/opt/nexora/.venv/bin/python /opt/nexora/scripts/backup_postgres.py
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/backups/nexora/postgres
+NoNewPrivileges=true
