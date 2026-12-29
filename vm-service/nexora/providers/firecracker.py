@@ -617,11 +617,35 @@ class FirecrackerProvider:
         return stopped
 
     def delete(self, provider_id: str, remove_volume: bool = False) -> dict:
-        self._canonical_id(provider_id)
+        canonical = self._canonical_id(provider_id)
         if remove_volume:
             raise RuntimeError(
                 "Secure volume deletion is unavailable until per-tenant encryption and key destruction are implemented"
             )
-        raise RuntimeError(
-            "VM deletion is unavailable until detached-volume retention and reattachment are implemented"
-        )
+        paths = self._paths(canonical)
+        if not paths["meta"].exists():
+            if paths["root"].exists() or paths["jailer"].exists():
+                raise RuntimeError(
+                    "Incomplete VM runtime state without metadata requires operator review"
+                )
+            return {
+                "deleted": True,
+                "already_deleted": True,
+                "volume_removed": False,
+                "secure_erasure": False,
+            }
+        meta, paths = self._read_meta(canonical)
+        if meta.get("status") == "running" or self._process_alive(meta.get("pid"), meta.get("vm_id")):
+            self._stop_process(meta, paths)
+        elif meta.get("network_attached"):
+            network = meta.get("network") or {}
+            remove_tenant_network(meta["vm_id"], meta["tap"], network.get("host_ip"))
+        for directory in (paths["jailer"], paths["root"]):
+            if directory.exists():
+                shutil.rmtree(directory)
+        return {
+            "deleted": True,
+            "already_deleted": False,
+            "volume_removed": True,
+            "secure_erasure": False,
+        }
