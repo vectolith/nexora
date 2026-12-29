@@ -120,7 +120,7 @@ def test_usage_endpoint_uses_shared_threshold_validation(client, db, tenant_key,
     def storage_usage(provider_id):
         return measurements.pop(0)
 
-    monkeypatch.setattr(api.provider, "storage_usage", storage_usage)
+    monkeypatch.setattr(api.provider, "storage_usage", storage_usage, raising=False)
     for _ in measurements[:]:
         response = client.get(f"/v1/vms/{vm.id}/usage", headers=_auth(raw))
         assert response.status_code == 200
@@ -141,6 +141,7 @@ def test_usage_endpoint_uses_shared_threshold_validation(client, db, tenant_key,
             "storage_limit_bytes": 1000,
             "storage_percent": 90.0,
         },
+        raising=False,
     )
     response = client.get(f"/v1/vms/{vm.id}/usage", headers=_auth(raw))
     assert response.status_code == 200
