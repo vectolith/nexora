@@ -207,16 +207,27 @@ class FirecrackerProvider:
             return "unknown"
 
     @staticmethod
-    def _process_alive(pid: int | None) -> bool:
+    def _process_alive(pid: int | None, vm_id: str | None = None) -> bool:
         if not pid or pid <= 1:
             return False
         try:
             os.kill(pid, 0)
+            if vm_id is not None:
+                # A stale PID must never authorize signalling an unrelated host
+                # process after a host-agent restart or PID reuse.
+                command_line = Path(f"/proc/{pid}/cmdline").read_bytes()
+                expected_id = uuid.UUID(vm_id).hex.encode()
+                if b"--id\x00" + expected_id not in command_line:
+                    return False
+                if os.getpgid(pid) != pid:
+                    return False
             return True
         except ProcessLookupError:
             return False
         except PermissionError:
             return True
+        except (OSError, ValueError):
+            return False
 
     def _prepare_disk(self, source: Path, destination: Path, capacity: int) -> None:
         source_size = source.stat().st_size
@@ -454,7 +465,7 @@ class FirecrackerProvider:
                 return {"status": "running", "started_at_epoch": meta["started_at_epoch"]}
             return dict(previous)
 
-        if meta.get("status") == "running" and self._process_alive(meta.get("pid")):
+        if meta.get("status") == "running" and self._process_alive(meta.get("pid"), meta.get("vm_id")):
             return {"status": "running", "started_at_epoch": meta.get("started_at_epoch")}
         if meta.get("status") == "running":
             # A host-agent restart can leave stale metadata after the VMM died.
@@ -491,7 +502,7 @@ class FirecrackerProvider:
 
     def _stop_process(self, meta: dict[str, Any], paths: dict[str, Path]) -> None:
         pid = meta.get("pid")
-        if self._process_alive(pid):
+        if self._process_alive(pid, meta.get("vm_id")):
             try:
                 os.killpg(int(pid), signal.SIGTERM)
             except ProcessLookupError:
@@ -577,6 +588,10 @@ class FirecrackerProvider:
                 vm_id = metadata_path.parent.name
                 meta, paths = self._read_meta(vm_id)
                 if meta.get("status") != "running":
+                    continue
+                if not self._process_alive(meta.get("pid"), meta.get("vm_id")):
+                    self._stop_process(meta, paths)
+                    stopped.append(vm_id)
                     continue
                 deadline = meta.get("runtime_deadline_monotonic")
                 if meta.get("runtime_boot_id") == boot_id and deadline is not None:
