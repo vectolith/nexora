@@ -13,6 +13,7 @@ from .models import Tenant, APIKey, VM, VMEvent, RuntimeSession, IdempotencyReco
 from .security import hash_password, verify_password, issue_api_key, current_tenant, require_admin
 from .providers import get_provider
 from .runtime import remaining_seconds, open_session, close_session, utcnow
+from .scheduler import _record_measurement, _validate_measurement
 from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 from fastapi.staticfiles import StaticFiles
 logger = logging.getLogger(__name__)
@@ -64,9 +65,16 @@ async def metrics(request:Request,call_next):
 async def unhandled(request,exc):
     return JSONResponse(status_code=500,content={"error":{"code":"internal_error","message":"An internal error occurred"}})
 class RegisterIn(BaseModel): name:str=Field(min_length=2,max_length=120); email:str=Field(min_length=5,max_length=255); password:str=Field(min_length=12,max_length=256)
-class LoginIn(BaseModel): email:str; password:str
+class LoginIn(BaseModel): email:str=Field(min_length=5,max_length=255); password:str=Field(min_length=1,max_length=256)
 class KeyIn(BaseModel): label:str=Field(default="default",max_length=80)
-class VMIn(BaseModel): name:str=Field(default="nexora-vm",max_length=120); image:str=Field(default="ubuntu-26.10"); vcpus:int=Field(default=2,ge=1,le=8); memory_mib:int=Field(default=2048,ge=512,le=16384)
+class VMIn(BaseModel): name:str=Field(default="nexora-vm",max_length=120); image:str=Field(default="ubuntu-26.10",min_length=1,max_length=120); vcpus:int=Field(default=2,ge=1,le=8); memory_mib:int=Field(default=2048,ge=512,le=16384)
+class HostHeartbeatIn(BaseModel):
+    name:str=Field(min_length=1,max_length=120)
+    cpu_total:int=Field(default=0,ge=0)
+    memory_total_mib:int=Field(default=0,ge=0)
+    memory_available_mib:int=Field(default=0,ge=0)
+    disk_total_bytes:int=Field(default=0,ge=0)
+    disk_available_bytes:int=Field(default=0,ge=0)
 class HostAckIn(BaseModel): claim_token:str=Field(min_length=32,max_length=128); success:bool; result:dict=Field(default_factory=dict); error:str|None=Field(default=None,max_length=2000)
 class TenantStatusIn(BaseModel): active:bool
 def event(db,tenant_id,vm_id,kind,detail=None): db.add(VMEvent(tenant_id=tenant_id,vm_id=vm_id,event_type=kind,detail=json.dumps(detail or {})))
@@ -160,6 +168,11 @@ def provision(data:VMIn,request:Request,response:Response,t:Tenant=Depends(curre
         db.commit()
     except Exception as exc:
         db.rollback()
+        current=db.scalar(select(VM).where(VM.id==vm.id,VM.tenant_id==t.id,VM.deleted_at.is_(None)))
+        if current and current.state=="provisioning":
+            current.state="failed"
+            event(db,t.id,current.id,"vm.provision_failed",{"error":str(exc)[:500]})
+            db.commit()
         raise HTTPException(503,"Provisioning command remains durable or failed on the assigned KVM host; retry with the same Idempotency-Key")
     return {"vm":vm_dict(vm)}
 def vm_dict(vm): return {"id":vm.id,"name":vm.name,"image":vm.image,"state":vm.state,"vcpus":vm.vcpus,"memory_mib":vm.memory_mib,"disk_bytes":vm.disk_bytes,"disk_used_bytes":vm.disk_used_bytes if vm.disk_usage_measured_at else None,"disk_usage_measured_at":vm.disk_usage_measured_at,"created_at":vm.created_at}
@@ -238,14 +251,38 @@ def start_vm(vm_id,t:Tenant=Depends(current_tenant),db:Session=Depends(get_db)):
 def stop_vm(vm_id,t:Tenant=Depends(current_tenant),db:Session=Depends(get_db)): return lifecycle(vm_id,t,db,"stop")
 @app.post("/v1/vms/{vm_id}/restart")
 def restart_vm(vm_id,t:Tenant=Depends(current_tenant),db:Session=Depends(get_db)): return lifecycle(vm_id,t,db,"restart")
+def release_host_reservation(db, vm):
+    if not vm.host_id: return
+    host=db.scalar(select(Host).where(Host.id==vm.host_id).with_for_update())
+    if not host: return
+    host.vcpus_reserved=max(0,int(host.vcpus_reserved or 0)-int(vm.vcpus or 0))
+    host.memory_reserved_mib=max(0,int(host.memory_reserved_mib or 0)-int(vm.memory_mib or 0))
+    host.disk_reserved_bytes=max(0,int(host.disk_reserved_bytes or 0)-int(vm.disk_bytes or 0))
 @app.delete("/v1/vms/{vm_id}")
 def delete_vm(vm_id:str,remove_volume:bool=False,t:Tenant=Depends(current_tenant),db:Session=Depends(get_db)):
-    vm=owned_vm(db,t,vm_id)
-    try:
-        provider.delete(vm.provider_id,remove_volume)
-        if vm.state=="running": close_session(db,vm.id)
-        vm.state="deleted"; vm.deleted_at=utcnow(); event(db,t.id,vm.id,"vm.deleted",{"volume_removed":remove_volume}); audit(db,t.id,"vm.delete",vm.id); db.commit(); return {"deleted":True,"volume_removed":remove_volume}
-    except Exception: db.rollback(); raise HTTPException(503,"VM deletion could not be completed; volume data has not been confirmed removed")
+    if remove_volume:
+        raise HTTPException(409,"Secure volume deletion is unavailable until encrypted per-tenant volume keys and verified key destruction are implemented; omit remove_volume to delete the VM and unlink its local disk")
+    db.execute(select(Tenant).where(Tenant.id==t.id).with_for_update())
+    vm=db.scalar(select(VM).where(VM.id==vm_id,VM.tenant_id==t.id,VM.deleted_at.is_(None)).with_for_update())
+    if not vm: raise HTTPException(404,"VM not found")
+    if vm.state=="provisioning": raise HTTPException(409,"VM provisioning is still in progress; delete after it completes or is marked failed")
+    result={"deleted":True,"volume_removed":False,"secure_erasure":False}
+    if vm.provider_id:
+        try:
+            provider_result=provider.delete(vm.provider_id,False)
+            if isinstance(provider_result,dict): result.update(provider_result)
+        except Exception:
+            db.rollback()
+            raise HTTPException(503,"VM deletion could not be completed; volume data has not been confirmed removed")
+    elif vm.state!="failed":
+        db.rollback()
+        raise HTTPException(409,"VM has no host allocation to delete")
+    if vm.state=="running": close_session(db,vm.id)
+    release_host_reservation(db,vm)
+    vm.state="deleted"; vm.deleted_at=utcnow()
+    event(db,t.id,vm.id,"vm.deleted",{"volume_removed":bool(result.get("volume_removed",False)),"secure_erasure":bool(result.get("secure_erasure",False))})
+    audit(db,t.id,"vm.delete",vm.id); db.commit()
+    return {"deleted":True,"volume_removed":bool(result.get("volume_removed",False)),"secure_erasure":bool(result.get("secure_erasure",False))}
 @app.get("/v1/vms/{vm_id}/usage")
 def usage(vm_id:str,t:Tenant=Depends(current_tenant),db:Session=Depends(get_db)):
     db.execute(select(Tenant).where(Tenant.id==t.id).with_for_update())
@@ -255,15 +292,11 @@ def usage(vm_id:str,t:Tenant=Depends(current_tenant),db:Session=Depends(get_db))
     if settings.provider=="remote" and provider is not None and vm.provider_id:
         try:
             result=provider.storage_usage(vm.provider_id)
-            storage=int(result["storage_used_bytes"]); storage_percent=float(result["storage_percent"])
-            vm.disk_used_bytes=storage; vm.disk_usage_measured_at=utcnow()
+            used, percent=_validate_measurement(result, vm.disk_bytes)
+            _record_measurement(db, vm, used, percent, utcnow())
+            storage=used; storage_percent=percent
             measurement=result.get("measurement","host_ext4_superblock")
             mark_host_command_applied(db,result)
-            level=100 if storage>=vm.disk_bytes else 95 if storage_percent>=95 else 80 if storage_percent>=80 else 0
-            for threshold,event_type in ((80,"vm.storage.warning_80"),(95,"vm.storage.warning_95"),(100,"vm.storage.full")):
-                if level>=threshold and vm.storage_warning_level<threshold:
-                    event(db,t.id,vm.id,event_type,{"used_bytes":storage,"limit_bytes":vm.disk_bytes,"percent":storage_percent})
-            vm.storage_warning_level=level
             db.commit()
         except Exception:
             logger.exception("host_storage_measurement_failed", extra={"vm_id":vm_id,"tenant_id":t.id})
@@ -331,9 +364,8 @@ def _authorize_host(db,host_id,authorization):
     return host
 
 @app.post("/v1/host/heartbeat")
-def host_heartbeat(payload:dict,authorization:str|None=Header(default=None),enrollment_token:str|None=Header(default=None,alias="X-Enrollment-Token"),db:Session=Depends(get_db)):
-    name=payload.get("name")
-    if not name: raise HTTPException(422,"Host name required")
+def host_heartbeat(payload:HostHeartbeatIn,authorization:str|None=Header(default=None),enrollment_token:str|None=Header(default=None,alias="X-Enrollment-Token"),db:Session=Depends(get_db)):
+    name=payload.name
     token_hash=_host_token(authorization)
     duplicate_secret=db.scalar(select(Host.id).where(Host.secret_hash==token_hash,Host.name!=name).limit(1))
     if duplicate_secret: raise HTTPException(409,"Each KVM host must use a unique identity secret")
@@ -346,7 +378,7 @@ def host_heartbeat(payload:dict,authorization:str|None=Header(default=None),enro
     else:
         if not settings.host_agent_enrollment_token or not enrollment_token or not hmac.compare_digest(enrollment_token,settings.host_agent_enrollment_token): raise HTTPException(403,"Valid host enrollment token required")
         host=Host(name=name,secret_hash=token_hash); db.add(host)
-    host.status="online"; host.cpu_total=int(payload.get("cpu_total",0)); host.memory_total_mib=int(payload.get("memory_total_mib",0)); host.memory_available_mib=int(payload.get("memory_available_mib",0)); host.disk_total_bytes=int(payload.get("disk_total_bytes",0)); host.disk_available_bytes=int(payload.get("disk_available_bytes",0)); host.last_seen_at=utcnow(); db.commit(); return {"host_id":host.id,"accepted":True}
+    host.status="online"; host.cpu_total=payload.cpu_total; host.memory_total_mib=payload.memory_total_mib; host.memory_available_mib=payload.memory_available_mib; host.disk_total_bytes=payload.disk_total_bytes; host.disk_available_bytes=payload.disk_available_bytes; host.last_seen_at=utcnow(); db.commit(); return {"host_id":host.id,"accepted":True}
 
 @app.get("/v1/host/commands/next")
 def host_next_command(host_id:str,authorization:str|None=Header(default=None),db:Session=Depends(get_db)):
