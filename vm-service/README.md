@@ -13,6 +13,10 @@ NEXORA is a multi-tenant Virtual Machine-as-a-Service platform built around a Fa
 - packages/: Python and TypeScript client SDKs.
 - migrations/, deployment/, monitoring/, scripts/, tests/: schema, service units, observability, operations and validation.
 
+## Current implementation blocker
+
+The repository currently references `nexora.providers.firecracker.FirecrackerProvider` from the provider package, host agent, watchdog and tests, but `nexora/providers/firecracker.py` is not present in the tracked source. The control-plane API and remote command transport are not a working VM execution path without that host executor. Do not deploy or advertise Firecracker provisioning as operational until the real provider is implemented and verified on a disposable KVM host.
+
 ## Development
 
     cp .env.example .env
