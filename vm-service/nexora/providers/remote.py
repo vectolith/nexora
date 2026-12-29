@@ -132,10 +132,19 @@ class RemoteHostProvider:
         return self._dispatch(host_id, vm_id, "storage_usage")
 
     def delete(self, provider_id, remove_volume=False):
-        self._split(provider_id)
+        host_id, vm_id = self._split(provider_id)
         if remove_volume:
             raise RuntimeError("Secure volume deletion is unavailable until per-tenant encryption and key destruction are implemented")
-        raise RuntimeError("VM deletion is unavailable until detached-volume retention and reattachment are implemented")
+        db = SessionLocal()
+        try:
+            existing = db.scalar(select(HostCommand).where(HostCommand.host_id == host_id, HostCommand.vm_id == vm_id,
+                                                             HostCommand.action == "delete", HostCommand.status == "succeeded")
+                                 .order_by(HostCommand.created_at.desc()).limit(1))
+            if existing:
+                return json.loads(existing.result or "{}")
+        finally:
+            db.close()
+        return self._dispatch(host_id, vm_id, "delete", {"remove_volume": False})
 
     def inspect(self, provider_id):
         host_id, vm_id = self._split(provider_id)

@@ -50,6 +50,9 @@ def _validate_measurement(result: dict, expected_limit: int) -> tuple[int, float
         raise RuntimeError("Host returned an invalid storage_percent value")
     if used > limit:
         raise RuntimeError("Host-reported filesystem usage exceeds the VM disk allocation")
+    expected_percent = (used / limit) * 100 if limit else 0.0
+    if abs(float(percent) - expected_percent) > 1.0:
+        raise RuntimeError("Host storage_percent does not match storage_used_bytes and limit")
     return used, float(percent)
 
 
