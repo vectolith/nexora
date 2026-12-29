@@ -36,12 +36,18 @@ async def lifespan(app):
 
 app=FastAPI(title="Nexora API",version="1.0.0",description="Multi-tenant VMaaS control plane",lifespan=lifespan)
 dashboard_dir=Path(__file__).resolve().parent.parent / "apps" / "dashboard"
-app.mount("/static", StaticFiles(directory=str(dashboard_dir)), name="static")
-app.mount("/dashboard", StaticFiles(directory=str(dashboard_dir), html=True), name="dashboard")
+app.mount("/static", StaticFiles(directory=str(dashboard_dir), check_dir=False), name="static")
+app.mount("/dashboard", StaticFiles(directory=str(dashboard_dir), html=True, check_dir=False), name="dashboard")
 
 @app.get("/", include_in_schema=False)
 def dashboard_home():
-    return FileResponse(dashboard_dir / "index.html")
+    index_file = dashboard_dir / "index.html"
+    if not index_file.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Dashboard assets are not built; use the API documentation or deploy the dashboard bundle.",
+        )
+    return FileResponse(index_file)
 @app.middleware("http")
 async def metrics(request:Request,call_next):
     start=time.monotonic(); response=await call_next(request); requests_total.labels(request.method,request.url.path).inc()
