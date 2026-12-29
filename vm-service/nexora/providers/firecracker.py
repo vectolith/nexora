@@ -374,7 +374,7 @@ class FirecrackerProvider:
         else:
             raise TimeoutError("Firecracker API socket did not become ready")
 
-        boot_args = "console=ttyS0 reboot=k panic=1 pci=off " + guest_kernel_ip_argument(network)
+        boot_args = "console=ttyS0 reboot=k panic=1 pci=off root=/dev/vda rw " + guest_kernel_ip_argument(network)
         self._api(paths["socket"], "PUT", "/machine-config", {
             "vcpu_count": int(meta["vcpus"]),
             "mem_size_mib": int(meta["memory_mib"]),
