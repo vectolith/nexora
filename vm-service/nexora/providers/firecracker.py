@@ -21,6 +21,7 @@ fallback image, synthetic disk, or unverified binary is used.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -123,6 +124,8 @@ class FirecrackerProvider:
             candidate = Path(raw_path)
             if not candidate.is_absolute():
                 candidate = self.image_manifest.parent / candidate
+            if candidate.is_symlink():
+                raise RuntimeError(f"Image path must not be a symbolic link: {candidate}")
             try:
                 path = candidate.resolve(strict=True)
             except OSError as exc:
@@ -130,7 +133,7 @@ class FirecrackerProvider:
             if not path.is_file() or path.is_symlink():
                 raise RuntimeError(f"Image path is not a regular file: {path}")
             actual = self._sha256(path)
-            if not hashlib.compare_digest(actual, expected.lower()):
+            if not hmac.compare_digest(actual, expected.lower()):
                 raise RuntimeError(f"Image SHA-256 mismatch for {field}: {path}")
             result[field] = str(path)
             result[field + "_sha256"] = actual
@@ -453,6 +456,10 @@ class FirecrackerProvider:
 
         if meta.get("status") == "running" and self._process_alive(meta.get("pid")):
             return {"status": "running", "started_at_epoch": meta.get("started_at_epoch")}
+        if meta.get("status") == "running":
+            # A host-agent restart can leave stale metadata after the VMM died.
+            # Tear down stale TAP/nftables state before rebuilding the VM.
+            self._stop_process(meta, paths)
 
         from datetime import date, datetime, time as datetime_time, timedelta, timezone
         try:
