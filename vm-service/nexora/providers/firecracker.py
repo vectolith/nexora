@@ -462,7 +462,10 @@ class FirecrackerProvider:
         previous = meta.get("start_commands", {}).get(command_id)
         if previous:
             if meta.get("active_start_command_id") == command_id and meta.get("status") == "running":
-                return {"status": "running", "started_at_epoch": meta["started_at_epoch"]}
+                if self._process_alive(meta.get("pid"), meta.get("vm_id")):
+                    return {"status": "running", "started_at_epoch": meta["started_at_epoch"]}
+                self._stop_process(meta, paths)
+                return dict(meta["start_commands"][command_id])
             return dict(previous)
 
         if meta.get("status") == "running" and self._process_alive(meta.get("pid"), meta.get("vm_id")):
