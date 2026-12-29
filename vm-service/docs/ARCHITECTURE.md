@@ -2,11 +2,11 @@
 
 The architecture separates the tenant-facing control plane from privileged KVM hosts. The FastAPI control plane owns identity, tenant-scoped metadata, API keys, idempotency and the runtime ledger. It enqueues durable host commands. The host agent claims commands with one-time tokens, runs the local Firecracker executor and acknowledges results. The independent host watchdog enforces runtime leases without relying on API or scheduler availability. Firecracker is the microVM VMM and the upstream jailer is the process isolation boundary. PostgreSQL is the production source of truth.
 
-## Implemented provider mechanics
+## Provider implementation status
 
-`FirecrackerProvider` is a real host-local executor, not a simulator. It checks Linux KVM and cgroup v2, requires root for privileged TAP/jailer setup, verifies kernel and rootfs SHA-256 hashes against a manifest, creates and physically preallocates a fixed-size 32 GiB ext4 guest disk image, creates a per-VM TAP device, starts Firecracker through jailer with cgroup-v2 memory/CPU/PID limits, configures boot source, root drive, machine resources and TAP, and waits for Firecracker's API to respond before returning. The VM is booted for verification and stopped before provisioning returns.
+The repository references `nexora.providers.firecracker.FirecrackerProvider` from `providers/__init__.py`, `host_agent.py`, `host_watchdog.py`, and provider tests, but `nexora/providers/firecracker.py` is absent from the tracked main tree and has no file history. As a result, the host agent and watchdog cannot import their executor, and this repository cannot currently provision, start, stop, inspect, meter, or delete a Firecracker VM. The FastAPI control plane and durable remote-command transport exist, but they do not execute VMs without the missing host provider.
 
-This code has not been executed against an actual KVM host in this build environment. Each TAP is assigned a dedicated routed /30 and per-VM nftables rules provide source-validated outbound NAT while blocking cross-tenant and unsolicited inbound forwarding. The policy is unit-tested but live guest addressing, egress, and multi-tenant isolation remain unverified; there is no tenant SSH ingress path yet.
+The Firecracker, jailer, cgroup, image-verification, disk-allocation, TAP, and nftables behavior described in the remaining sections is a required implementation and acceptance target, not a claim that the host executor is present or operational. The host path must remain disabled until the real provider is implemented and verified on a disposable KVM host.
 
 ## Major production blockers
 
@@ -17,10 +17,10 @@ This code has not been executed against an actual KVM host in this build environ
 - Guest SSH key injection, guest userspace readiness signaling, a tenant-facing SSH transport, and live network integration tests are not complete.
 - Administrator endpoints provide tenant/host/command/audit inventory and tenant suspend/reactivate controls. Broader operational workflows, webhook delivery, unauthenticated registration/login throttling, comprehensive audit retention and production security tests remain incomplete.
 
-## Runtime model implemented; acceptance still pending
+## Runtime execution requirements; acceptance pending
 
-Charge only intervals during which the host confirms the Firecracker guest is running. Split intervals at UTC midnight and charge each UTC date independently. Reserve remaining tenant-day budget transactionally before starting a guest. The host watchdog enforces a deadline using a monotonic clock and a durable UTC budget lease; the control plane scheduler is a reconciliation layer, not the sole enforcement mechanism. Restarting the API, scheduler or host agent does not reset the persisted lease. Real-host crash/reboot behavior remains unverified.
+Charge only intervals during which the host confirms the Firecracker guest is running. Split intervals at UTC midnight and charge each UTC date independently. Reserve remaining tenant-day budget transactionally before starting a guest. The control plane records runtime sessions and UTC-day accounting. Host-side monotonic deadline enforcement cannot operate until the missing Firecracker provider and watchdog executor exist. Restart/crash/reboot guarantees are not verified.
 
-## Storage model implemented; acceptance still pending
+## Storage execution requirements; acceptance pending
 
-The guest block device is exactly 32 GiB and preallocated on the host filesystem; host CPU, memory and disk capacity reservations are recorded in PostgreSQL. The host-side file-backed disk is reused across Firecracker stop/start. Actual guest read/write persistence and host-reboot recovery are not yet verified. Periodic host-measured ext4 usage sampling and durable 80/95/100% warning events are implemented, but require real-guest validation. Secure deletion requires encrypted per-tenant volume keys and verified key destruction; overwrite is not accepted as secure erasure on SSD or copy-on-write storage.
+The control plane records a 32 GiB disk allocation and capacity reservations, but the missing host provider means no guest disk is currently created, reused, or measured by this repository. Host-measured ext4 usage sampling and durable 80/95/100% warning events must be implemented and tested with a real guest. Secure deletion requires encrypted per-tenant volume keys and verified key destruction; overwrite is not accepted as secure erasure on SSD or copy-on-write storage.
