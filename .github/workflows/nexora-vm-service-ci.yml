@@ -1,0 +1,57 @@
+name: NEXORA VM Service CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vm-service/**"
+      - ".github/workflows/nexora-vm-service-ci.yml"
+  pull_request:
+    paths:
+      - "vm-service/**"
+      - ".github/workflows/nexora-vm-service-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexora-vm-service-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vm-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install Python package and test dependencies
+        run: python -m pip install -e '.[test]'
+      - name: Compile Python packages
+        run: python -m compileall -q nexora packages/python-sdk/nexora_sdk
+      - name: Run Python tests
+        run: pytest -q
+      - name: Check development script syntax
+        run: bash -n scripts/dev.sh
+      - name: Build Python SDK wheel
+        run: python -m pip wheel --no-deps --no-build-isolation packages/python-sdk --wheel-dir /tmp/nexora-wheels
+
+  typescript:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vm-service/packages/typescript-sdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Install TypeScript SDK dependencies
+        run: npm install --no-package-lock
+      - name: Build and test TypeScript SDK
+        run: npm test
