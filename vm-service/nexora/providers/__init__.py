@@ -1,4 +1,3 @@
-from .firecracker import FirecrackerProvider
 from .remote import RemoteHostProvider
 
 
