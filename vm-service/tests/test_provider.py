@@ -63,7 +63,7 @@ def test_firecracker_image_manifest_requires_matching_sha256(tmp_path):
     struct.pack_into("<I", superblock, 12, 2)
     struct.pack_into("<I", superblock, 24, 0)
     struct.pack_into("<H", superblock, 56, 0xEF53)
-    rootfs.write_bytes(b"\\0" * 1024 + superblock)
+    rootfs.write_bytes(b"\0" * 1024 + superblock)
 
     manifest = tmp_path / "images.json"
     entry = {
