@@ -84,3 +84,87 @@ def test_firecracker_image_manifest_requires_matching_sha256(tmp_path):
     manifest.write_text(json.dumps({"schema_version": 1, "images": {"ubuntu-test": entry}}))
     with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
         provider._load_image("ubuntu-test")
+
+
+def test_firecracker_delete_tears_down_runtime_and_unlinks_volume(tmp_path):
+    import json
+    import uuid
+
+    from nexora.providers.firecracker import FirecrackerProvider
+
+    provider = FirecrackerProvider.__new__(FirecrackerProvider)
+    provider.root = tmp_path / "state"
+    provider.jailer_root = tmp_path / "jailer"
+    vm_id = str(uuid.uuid4())
+    paths = provider._paths(vm_id)
+    paths["root"].mkdir(parents=True)
+    paths["disk"].parent.mkdir(parents=True)
+    paths["disk"].write_bytes(b"disk")
+    paths["meta"].write_text(json.dumps({
+        "vm_id": vm_id,
+        "status": "stopped",
+        "network_attached": False,
+        "pid": None,
+        "stopped_at_epoch": None,
+        "start_commands": {},
+        "active_start_command_id": None,
+    }))
+
+    result = provider.delete(vm_id)
+
+    assert result["deleted"] is True
+    assert result["volume_removed"] is True
+    assert result["secure_erasure"] is False
+    assert not paths["jailer"].exists()
+    assert not paths["root"].exists()
+    assert provider.delete(vm_id)["already_deleted"] is True
+    with pytest.raises(RuntimeError, match="Secure volume deletion is unavailable"):
+        provider.delete(vm_id, True)
+
+
+def test_firecracker_delete_refuses_incomplete_state_without_metadata(tmp_path):
+    import uuid
+
+    from nexora.providers.firecracker import FirecrackerProvider
+
+    provider = FirecrackerProvider.__new__(FirecrackerProvider)
+    provider.root = tmp_path / "state"
+    provider.jailer_root = tmp_path / "jailer"
+    vm_id = str(uuid.uuid4())
+    paths = provider._paths(vm_id)
+    paths["root"].mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="Incomplete VM runtime state"):
+        provider.delete(vm_id)
+
+
+def test_remote_delete_reuses_succeeded_delete_command(monkeypatch):
+    import uuid
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from nexora.db import Base
+    from nexora.models import Host, HostCommand
+    from nexora.providers import remote
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(remote, "SessionLocal", factory)
+    host_id, vm_id = str(uuid.uuid4()), str(uuid.uuid4())
+    session = factory()
+    session.add(Host(id=host_id, name="remote-delete-host"))
+    session.add(HostCommand(
+        host_id=host_id,
+        vm_id=vm_id,
+        action="delete",
+        status="succeeded",
+        result='{"deleted":true,"volume_removed":true,"secure_erasure":false}',
+    ))
+    session.commit()
+    session.close()
+
+    provider = remote.RemoteHostProvider(timeout_seconds=1)
+    result = provider.delete(f"{host_id}:{vm_id}")
+    assert result["deleted"] is True
+    with pytest.raises(RuntimeError, match="Secure volume deletion is unavailable"):
+        provider.delete(f"{host_id}:{vm_id}", True)

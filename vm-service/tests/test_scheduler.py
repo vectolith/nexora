@@ -127,3 +127,16 @@ def test_scheduler_sweeps_online_host_and_persists_real_provider_measurement(db,
 def test_scheduler_is_disabled_without_a_real_remote_provider():
     result = sweep_once()
     assert result == {"measured": 0, "skipped": 0, "failed": 0, "disabled": True}
+
+
+def test_scheduler_rejects_percent_that_does_not_match_usage():
+    with pytest.raises(RuntimeError, match="does not match"):
+        _validate_measurement(
+            {
+                "measurement": "host_ext4_superblock",
+                "storage_used_bytes": 500,
+                "storage_limit_bytes": 1000,
+                "storage_percent": 90.0,
+            },
+            1000,
+        )
