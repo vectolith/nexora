@@ -518,6 +518,11 @@ class FirecrackerProvider:
                     os.killpg(int(pid), signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+                kill_deadline = time.monotonic() + 5
+                while time.monotonic() < kill_deadline and self._process_alive(pid, meta.get("vm_id")):
+                    time.sleep(0.1)
+                if self._process_alive(pid, meta.get("vm_id")):
+                    raise RuntimeError(f"Firecracker process group for VM {meta['vm_id']} did not stop")
         if meta.get("network_attached"):
             network = meta.get("network") or {}
             remove_tenant_network(meta["vm_id"], meta["tap"], network.get("host_ip"))
