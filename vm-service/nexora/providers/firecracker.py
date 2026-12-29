@@ -508,7 +508,7 @@ class FirecrackerProvider:
             except ProcessLookupError:
                 pass
             deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and self._process_alive(pid):
+            while time.monotonic() < deadline and self._process_alive(pid, meta.get("vm_id")):
                 time.sleep(0.1)
             if self._process_alive(pid):
                 try:
@@ -539,7 +539,7 @@ class FirecrackerProvider:
     def stop(self, provider_id: str) -> dict:
         canonical = self._canonical_id(provider_id)
         meta, paths = self._read_meta(canonical)
-        if meta.get("status") == "running" or self._process_alive(meta.get("pid")):
+        if meta.get("status") == "running" or self._process_alive(meta.get("pid"), meta.get("vm_id")):
             self._stop_process(meta, paths)
         elif meta.get("status") != "stopped":
             self._stop_process(meta, paths)
