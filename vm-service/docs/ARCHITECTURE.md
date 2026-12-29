@@ -4,9 +4,11 @@ The architecture separates the tenant-facing control plane from privileged KVM h
 
 ## Provider implementation status
 
-The repository references `nexora.providers.firecracker.FirecrackerProvider` from `providers/__init__.py`, `host_agent.py`, `host_watchdog.py`, and provider tests, but `nexora/providers/firecracker.py` is absent from the tracked main tree and has no file history. As a result, the host agent and watchdog cannot import their executor, and this repository cannot currently provision, start, stop, inspect, meter, or delete a Firecracker VM. The FastAPI control plane and durable remote-command transport exist, but they do not execute VMs without the missing host provider.
+The repository references `nexora.providers.firecracker.FirecrackerProvider` from `host_agent.py`, `host_watchdog.py`, and provider tests, but `nexora/providers/firecracker.py` is absent from the tracked main tree and has no file history. The package initializer no longer imports this optional host executor, so the control-plane API can load independently, but the host agent and watchdog still cannot start. This repository cannot currently provision, start, stop, inspect, meter, or delete a Firecracker VM.
 
-The Firecracker, jailer, cgroup, image-verification, disk-allocation, TAP, and nftables behavior described in the remaining sections is a required implementation and acceptance target, not a claim that the host executor is present or operational. The host path must remain disabled until the real provider is implemented and verified on a disposable KVM host.
+The deployment also includes `deployment/nexora-scheduler.service` and tests import `nexora.scheduler.sweep_once`, but no `nexora/scheduler.py` module exists in the tracked tree. The scheduler service therefore cannot start, and durable runtime-budget sweeps are not implemented. The FastAPI control plane and remote-command transport exist, but neither missing component can be treated as operational.
+
+The Firecracker, jailer, cgroup, image-verification, disk-allocation, TAP, nftables, and scheduler behavior described in the remaining sections is a required implementation and acceptance target, not a claim that the host executor or scheduler is present. Keep production provisioning and scheduled enforcement disabled until both real implementations are added and verified.
 
 ## Major production blockers
 
