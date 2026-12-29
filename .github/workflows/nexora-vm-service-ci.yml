@@ -41,7 +41,7 @@ jobs:
       - name: Check development script syntax
         run: bash -n scripts/dev.sh
       - name: Build Python SDK wheel
-        run: python -m pip wheel --no-deps --no-build-isolation packages/python-sdk --wheel-dir /tmp/nexora-wheels
+        run: python -m pip wheel --no-deps packages/python-sdk --wheel-dir /tmp/nexora-wheels
 
   typescript:
     runs-on: ubuntu-latest
