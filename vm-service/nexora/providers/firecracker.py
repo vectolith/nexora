@@ -510,7 +510,7 @@ class FirecrackerProvider:
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and self._process_alive(pid, meta.get("vm_id")):
                 time.sleep(0.1)
-            if self._process_alive(pid):
+            if self._process_alive(pid, meta.get("vm_id")):
                 try:
                     os.killpg(int(pid), signal.SIGKILL)
                 except ProcessLookupError:
@@ -551,7 +551,7 @@ class FirecrackerProvider:
     def inspect(self, provider_id: str) -> dict:
         canonical = self._canonical_id(provider_id)
         meta, paths = self._read_meta(canonical)
-        if meta.get("status") == "running" and self._process_alive(meta.get("pid")) and paths["socket"].exists():
+        if meta.get("status") == "running" and self._process_alive(meta.get("pid"), meta.get("vm_id")) and paths["socket"].exists():
             try:
                 state = self._api(paths["socket"], "GET", "/vm")
                 if str(state.get("state", "")).lower() == "running":
