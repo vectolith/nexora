@@ -2,13 +2,13 @@
 
 The architecture separates the tenant-facing control plane from privileged KVM hosts. The FastAPI control plane owns identity, tenant-scoped metadata, API keys, idempotency and the runtime ledger. It enqueues durable host commands. The host agent claims commands with one-time tokens, runs the local Firecracker executor and acknowledges results. The independent host watchdog enforces runtime leases without relying on API or scheduler availability. Firecracker is the microVM VMM and the upstream jailer is the process isolation boundary. PostgreSQL is the production source of truth.
 
-## Provider implementation status
+## Host executor and scheduler implementation status
 
-The repository references `nexora.providers.firecracker.FirecrackerProvider` from `host_agent.py`, `host_watchdog.py`, and provider tests, but `nexora/providers/firecracker.py` is absent from the tracked main tree and has no file history. The package initializer no longer imports this optional host executor, so the control-plane API can load independently, but the host agent and watchdog still cannot start. This repository cannot currently provision, start, stop, inspect, meter, or delete a Firecracker VM.
+The tracked source now includes `nexora/providers/firecracker.py` and `nexora/scheduler.py`. The host executor requires a schema-versioned image manifest with verified kernel and rootfs SHA-256 digests. It creates a per-VM ext4 disk under the jailer chroot, configures a routed TAP and per-VM nftables policy, launches Firecracker through the upstream jailer, verifies VMM state through the API socket, retains the disk across stop/start, measures ext4 block counters from the host superblock, and enforces runtime leases using monotonic deadlines tied to the host boot ID. The watchdog invokes that enforcement independently of the control plane.
 
-The deployment also includes `deployment/nexora-scheduler.service` and tests import `nexora.scheduler.sweep_once`, but no `nexora/scheduler.py` module exists in the tracked tree. The scheduler service therefore cannot start, and durable runtime-budget sweeps are not implemented. The FastAPI control plane and remote-command transport exist, but neither missing component can be treated as operational.
+The scheduler polls only VMs assigned to hosts with fresh heartbeats, validates host-side ext4 measurements against the allocated disk size, persists usage, and records threshold-crossing events at 80%, 95%, and 100%. Failed measurements receive bounded in-process exponential backoff; a scheduler restart resets that optimization but does not alter persisted VM accounting.
 
-The Firecracker, jailer, cgroup, image-verification, disk-allocation, TAP, nftables, and scheduler behavior described in the remaining sections is a required implementation and acceptance target, not a claim that the host executor or scheduler is present. Keep production provisioning and scheduled enforcement disabled until both real implementations are added and verified.
+Implementation presence is not acceptance. The Firecracker integration test is opt-in and must run on a disposable, suitably provisioned KVM host with verified images, jailer, cgroup v2 delegation, TAP, nftables and adequate disk. Guest userspace readiness, SSH access, live tenant network isolation, host reboot recovery, encrypted volumes and secure deletion remain incomplete. Keep production customer hosting disabled until the real-host acceptance gates pass.
 
 ## Major production blockers
 
