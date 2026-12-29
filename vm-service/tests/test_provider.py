@@ -46,3 +46,41 @@ def test_production_selects_remote_host_provider_without_local_kvm():
     from nexora.providers.remote import RemoteHostProvider
     provider = get_provider(Settings(environment="production", provider="remote"))
     assert isinstance(provider, RemoteHostProvider)
+
+
+def test_firecracker_image_manifest_requires_matching_sha256(tmp_path):
+    import hashlib
+    import json
+    import struct
+
+    from nexora.providers.firecracker import FirecrackerProvider
+
+    kernel = tmp_path / "vmlinux"
+    kernel.write_bytes(b"verified-kernel-fixture")
+    rootfs = tmp_path / "rootfs.ext4"
+    superblock = bytearray(1024)
+    struct.pack_into("<I", superblock, 4, 8)
+    struct.pack_into("<I", superblock, 12, 2)
+    struct.pack_into("<I", superblock, 24, 0)
+    struct.pack_into("<H", superblock, 56, 0xEF53)
+    rootfs.write_bytes(b"\\0" * 1024 + superblock)
+
+    manifest = tmp_path / "images.json"
+    entry = {
+        "kernel": str(kernel),
+        "kernel_sha256": hashlib.sha256(kernel.read_bytes()).hexdigest(),
+        "rootfs": str(rootfs),
+        "rootfs_sha256": hashlib.sha256(rootfs.read_bytes()).hexdigest(),
+    }
+    manifest.write_text(json.dumps({"schema_version": 1, "images": {"ubuntu-test": entry}}))
+    provider = FirecrackerProvider.__new__(FirecrackerProvider)
+    provider.image_manifest = manifest
+
+    verified = provider._load_image("ubuntu-test")
+    assert verified["kernel_sha256"] == entry["kernel_sha256"]
+    assert verified["rootfs_sha256"] == entry["rootfs_sha256"]
+
+    entry["kernel_sha256"] = "0" * 64
+    manifest.write_text(json.dumps({"schema_version": 1, "images": {"ubuntu-test": entry}}))
+    with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+        provider._load_image("ubuntu-test")
