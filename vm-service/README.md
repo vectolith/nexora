@@ -13,9 +13,11 @@ NEXORA is a multi-tenant Virtual Machine-as-a-Service platform built around a Fa
 - packages/: Python and TypeScript client SDKs.
 - migrations/, deployment/, monitoring/, scripts/, tests/: schema, service units, observability, operations and validation.
 
-## Current implementation blocker
+## Implementation and acceptance status
 
-The repository references `nexora.providers.firecracker.FirecrackerProvider`, but `nexora/providers/firecracker.py` is absent from tracked source. It also ships `deployment/nexora-scheduler.service` and tests import `nexora.scheduler.sweep_once`, but `nexora/scheduler.py` is absent. The control-plane API can load, but the host agent, watchdog and scheduler cannot run; VM provisioning and scheduled runtime enforcement are not operational. Do not deploy or advertise those capabilities until both real modules are implemented and verified on a disposable KVM host.
+The host-side Firecracker executor and storage scheduler are now present in tracked source. The host agent verifies kernel/rootfs SHA-256 values from a versioned image manifest, prepares a per-VM ext4 disk, configures a routed TAP/nftables policy, launches Firecracker through the jailer, confirms VMM state, preserves the disk across stop/start, measures ext4 usage from the host superblock, and enforces runtime deadlines with the independent watchdog. The scheduler polls hosts with fresh heartbeats and persists storage measurements and 80/95/100% threshold events with bounded retry backoff.
+
+These are implemented code paths, not production acceptance evidence. The real-KVM integration test is opt-in and has not been run on a suitably provisioned host in this execution. Guest userspace readiness, SSH access, live network isolation, crash/reboot behavior, encrypted volumes and secure deletion remain acceptance blockers. Keep production customer hosting disabled until the real-host acceptance gates in docs/ACCEPTANCE.md pass.
 
 ## Development
 
