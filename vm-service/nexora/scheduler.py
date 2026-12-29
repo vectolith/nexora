@@ -102,7 +102,7 @@ def sweep_once(session_factory=SessionLocal, provider=None, now: datetime | None
     counts = {"measured": 0, "skipped": 0, "failed": 0, "disabled": False}
     try:
         eligible = db.execute(
-            select(VM, Host)
+            select(VM.id, VM.provider_id, VM.disk_bytes)
             .join(Host, Host.id == VM.host_id)
             .where(
                 VM.deleted_at.is_(None),
@@ -113,32 +113,35 @@ def sweep_once(session_factory=SessionLocal, provider=None, now: datetime | None
             )
             .order_by(VM.created_at)
         ).all()
+        # Release the read transaction before issuing remote host commands.
+        # A host may take several seconds to respond; do not hold DB locks for it.
+        db.commit()
 
-        for vm, _host in eligible:
-            retry_at = _retry_after.get(vm.id)
+        for vm_id, provider_id, disk_bytes in eligible:
+            retry_at = _retry_after.get(vm_id)
             if retry_at is not None and now < retry_at:
                 counts["skipped"] += 1
                 continue
             try:
-                result = provider.storage_usage(vm.provider_id)
-                used, percent = _validate_measurement(result, vm.disk_bytes)
+                result = provider.storage_usage(provider_id)
+                used, percent = _validate_measurement(result, disk_bytes)
                 current = db.scalar(
-                    select(VM).where(VM.id == vm.id, VM.deleted_at.is_(None)).with_for_update()
+                    select(VM).where(VM.id == vm_id, VM.deleted_at.is_(None)).with_for_update()
                 )
                 if current is None:
                     counts["skipped"] += 1
                     continue
                 _record_measurement(db, current, used, percent, now)
                 db.commit()
-                _retry_after.pop(vm.id, None)
-                _retry_attempts.pop(vm.id, None)
+                _retry_after.pop(vm_id, None)
+                _retry_attempts.pop(vm_id, None)
                 counts["measured"] += 1
             except Exception:
                 db.rollback()
-                attempts = _retry_attempts.get(vm.id, 0) + 1
-                _retry_attempts[vm.id] = attempts
+                attempts = _retry_attempts.get(vm_id, 0) + 1
+                _retry_attempts[vm_id] = attempts
                 delay = min(_MAX_BACKOFF_SECONDS, 2 ** min(attempts, 8))
-                _retry_after[vm.id] = now + timedelta(seconds=delay)
+                _retry_after[vm_id] = now + timedelta(seconds=delay)
                 counts["failed"] += 1
     finally:
         db.close()
